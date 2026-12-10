@@ -1,5 +1,5 @@
 // Service Worker：离线缓存 + 桌面小组件数据更新
-var CACHE_NAME = "daily-plan-v2";
+var CACHE_NAME = "daily-plan-v3";
 var SECRET_CACHE = "plan-secret";
 var SUPA_URL = "https://expptauxhthhydkznbba.supabase.co";
 var PLANS_API = SUPA_URL + "/rest/v1/plans?select=plan_date,tasks&secret=eq.";
