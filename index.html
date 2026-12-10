@@ -178,6 +178,25 @@
   }
   .data-bar button:hover { border-color: var(--primary); color: var(--primary); }
 
+  /* ===== 时段选择 ===== */
+  .slot-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+  .slot-chip {
+    flex: 1; text-align: center; padding: 9px 0; border-radius: 11px;
+    border: 1.5px solid var(--border); background: var(--card); color: var(--sub);
+    font-size: 14px; cursor: pointer; font-family: inherit;
+  }
+  .slot-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .slot-title {
+    font-size: 13px; font-weight: 600; color: var(--sub);
+    padding: 12px 14px 2px; letter-spacing: 2px;
+  }
+  .slot-title:first-child { padding-top: 6px; }
+  .slot-tag {
+    font-size: 11px; color: var(--sub); background: var(--primary-light);
+    border-radius: 6px; padding: 1px 6px; flex-shrink: 0; cursor: pointer;
+  }
+  .slot-tag:hover { color: var(--primary); }
+
   /* ===== 卡片/列表通用 ===== */
   .card-box {
     background: var(--card); border-radius: 14px; padding: 6px;
@@ -336,6 +355,13 @@
       <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
     </div>
 
+    <div class="slot-bar" id="slotBar">
+      <button class="slot-chip" data-slot="0">上午</button>
+      <button class="slot-chip" data-slot="1">中午</button>
+      <button class="slot-chip" data-slot="2">下午</button>
+      <button class="slot-chip" data-slot="3">晚上</button>
+    </div>
+
     <div class="add-row">
       <input type="text" id="taskInput" placeholder="添加一条新计划，回车快速确认…" maxlength="100">
       <button id="addBtn">添加</button>
@@ -373,6 +399,37 @@
   var WEEK = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
   var current = new Date();
   current.setHours(0,0,0,0);
+
+  // ===== 四个时段：0上午 1中午 2下午 3晚上，-1 表示未分时段（老数据）=====
+  var SLOTS = ["上午", "中午", "下午", "晚上"];
+  function slotOfTask(t) {
+    var s = t.slot;
+    if (typeof s !== "number" || s < 0 || s > 3) return -1;
+    return Math.floor(s);
+  }
+  function slotName(s) { return (s >= 0 && s < 4) ? SLOTS[s] : "未分"; }
+  function defaultSlot() {
+    var h = new Date().getHours();
+    if (h < 11) return 0;
+    if (h < 13) return 1;
+    if (h < 18) return 2;
+    return 3;
+  }
+  var addSlot = defaultSlot();
+  function renderSlotBar() {
+    var chips = document.querySelectorAll("#slotBar .slot-chip");
+    for (var i = 0; i < chips.length; i++) {
+      var v = parseInt(chips[i].getAttribute("data-slot"), 10);
+      if (v === addSlot) chips[i].classList.add("active");
+      else chips[i].classList.remove("active");
+    }
+  }
+  document.getElementById("slotBar").addEventListener("click", function (e) {
+    var v = e.target.getAttribute("data-slot");
+    if (v === null) return;
+    addSlot = parseInt(v, 10);
+    renderSlotBar();
+  });
 
   function authHeaders() {
     return { "apikey": API_KEY, "Authorization": "Bearer " + API_KEY, "Content-Type": "application/json" };
@@ -481,7 +538,20 @@
     });
   }
 
-  // ===== 渲染：每日视图 =====
+  // ===== 单条任务 HTML =====
+  function taskRowHtml(day, idx, t) {
+    var s = slotOfTask(t);
+    return '<div class="task' + (t.done ? ' done' : '') + '">'
+         +   '<div class="check' + (t.done ? ' checked' : '') + '" data-day="' + day + '" data-idx="' + idx + '"></div>'
+         +   '<span class="slot-tag" data-day="' + day + '" data-slotcycle="' + idx + '" title="点击切换时段">' + slotName(s) + '</span>'
+         +   '<div class="task-text">' + esc(t.text) + '</div>'
+         +   '<button class="act" data-day="' + day + '" data-edit="' + idx + '" title="编辑内容">✎</button>'
+         +   '<button class="act" data-day="' + day + '" data-move="' + idx + '" title="修改日期">📅</button>'
+         +   '<button class="del" data-day="' + day + '" data-del="' + idx + '">✕</button>'
+         + '</div>';
+  }
+
+  // ===== 渲染：每日视图（按四个时段顺序分组） =====
   function renderDay() {
     var key = toKey(current);
     if (!allData[key]) allData[key] = [];
@@ -499,19 +569,23 @@
     document.getElementById("progressFill").style.width = (total === 0 ? 0 : Math.round(done/total*100)) + "%";
 
     if (total === 0) {
-      document.getElementById("taskList").innerHTML = '<div class="empty"><span class="icon">🗓️</span>这一天还没有计划<br>在上方输入框添加第一条吧</div>';
+      document.getElementById("taskList").innerHTML = '<div class="empty"><span class="icon">🗓️</span>这一天还没有计划<br>选好时段，在上方输入框添加第一条吧</div>';
       return;
     }
+
     var html = "";
-    for (var j = 0; j < tasks.length; j++) {
-      var t = tasks[j];
-      html += '<div class="task' + (t.done ? ' done' : '') + '">'
-            +   '<div class="check' + (t.done ? ' checked' : '') + '" data-day="' + key + '" data-idx="' + j + '"></div>'
-            +   '<div class="task-text">' + esc(t.text) + '</div>'
-            +   '<button class="act" data-day="' + key + '" data-edit="' + j + '" title="编辑内容">✎</button>'
-            +   '<button class="act" data-day="' + key + '" data-move="' + j + '" title="修改日期">📅</button>'
-            +   '<button class="del" data-day="' + key + '" data-del="' + j + '">✕</button>'
-            + '</div>';
+    // -1 老任务置顶，其余按上午→中午→下午→晚上
+    for (var g = 0; g < 5; g++) {
+      var slotId = g === 0 ? -1 : g - 1;
+      var idxs = [];
+      for (var j = 0; j < tasks.length; j++) {
+        if (slotOfTask(tasks[j]) === slotId) idxs.push(j);
+      }
+      if (idxs.length === 0) continue;
+      html += '<div class="slot-title">' + slotName(slotId) + '</div>';
+      for (var q = 0; q < idxs.length; q++) {
+        html += taskRowHtml(key, idxs[q], tasks[idxs[q]]);
+      }
     }
     document.getElementById("taskList").innerHTML = html;
   }
@@ -538,13 +612,7 @@
       for (var p = 0; p < pending.length; p++) {
         var idx = pending[p];
         count++;
-        html += '<div class="task">'
-              +   '<div class="check" data-day="' + key + '" data-idx="' + idx + '"></div>'
-              +   '<div class="task-text">' + esc(tasks[idx].text) + '</div>'
-              +   '<button class="act" data-day="' + key + '" data-edit="' + idx + '" title="编辑内容">✎</button>'
-              +   '<button class="act" data-day="' + key + '" data-move="' + idx + '" title="修改日期">📅</button>'
-              +   '<button class="del" data-day="' + key + '" data-del="' + idx + '">✕</button>'
-              + '</div>';
+        html += taskRowHtml(key, idx, tasks[idx]);
       }
     }
 
@@ -584,7 +652,7 @@
     if (!text) return;
     var key = toKey(current);
     if (!allData[key]) allData[key] = [];
-    allData[key].push({ text: text, done: false });
+    allData[key].push({ text: text, done: false, slot: addSlot });
     input.value = "";
     renderAll();
     scheduleSync(key);
@@ -612,6 +680,16 @@
       renderAll();
       scheduleSync(day);
     }
+
+    // 点击时段标签：循环切换 未分→上午→中午→下午→晚上
+    if (e.target.classList.contains("slot-tag")) {
+      var si = parseInt(e.target.getAttribute("data-slotcycle"), 10);
+      var cur = slotOfTask(allData[day][si]);
+      allData[day][si].slot = cur < 0 ? 0 : (cur + 1) % 4;
+      renderAll();
+      scheduleSync(day);
+    }
+
     if (e.target.classList.contains("del")) {
       var di = parseInt(e.target.getAttribute("data-del"), 10);
       allData[day].splice(di, 1);
@@ -746,6 +824,7 @@
   setInterval(function () { if (SECRET) pullAll(false); }, 25000);
 
   // ===== 启动 =====
+  renderSlotBar();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(function () {});
   }
