@@ -1,8 +1,9 @@
 // Service Worker：离线缓存 + 桌面小组件数据更新
-var CACHE_NAME = "daily-plan-v3";
+var CACHE_NAME = "daily-plan-v4";
 var SECRET_CACHE = "plan-secret";
 var SUPA_URL = "https://expptauxhthhydkznbba.supabase.co";
-var PLANS_API = SUPA_URL + "/rest/v1/plans?select=plan_date,tasks&secret=eq.";
+var API_KEY = "sb_publishable_cy-DCGBUoWFUPeyFIOG40w_Zg5k2aGk";
+var PLANS_API = SUPA_URL + "/rest/v1/rpc/pull_plans";
 
 var ASSETS = [
   "./",
@@ -130,7 +131,11 @@ function updateWidget(widget) {
         { columns: [ { type: "text", value: "请先打开网页登录" } ] }
       ]}});
     }
-    return fetch(PLANS_API + encodeURIComponent(pwd))
+    return fetch(PLANS_API, {
+      method: "POST",
+      headers: { "apikey": API_KEY, "Authorization": "Bearer " + API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_pwd: pwd })
+    })
       .then(function (res) {
         if (!res.ok) throw new Error("fetch failed");
         return res.json();
