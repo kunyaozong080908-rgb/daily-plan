@@ -486,9 +486,13 @@
 
   // ===== 拉取云端 =====
   function pullAll(firstLogin) {
-    var url = SUPA_URL + "/rest/v1/plans?select=plan_date,tasks,updated_at&secret=eq." + encodeURIComponent(SECRET);
-    fetch(url, { headers: authHeaders() })
-      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+    var url = SUPA_URL + "/rest/v1/rpc/pull_plans";
+    fetch(url, { method: "POST", headers: authHeaders(), body: JSON.stringify({ p_pwd: SECRET }) })
+      .then(function (res) {
+        if (res.status === 401) { showLogin("密码错误，请重新输入"); throw new Error("denied"); }
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
       .then(function (rows) {
         for (var i = 0; i < rows.length; i++) {
           var row = rows[i];
@@ -508,7 +512,8 @@
           });
         }
       })
-      .catch(function () {
+      .catch(function (e) {
+        if (e.message === "denied") return;
         if (firstLogin) showLogin("连接失败，请检查网络后重试");
         else setSync("err", "同步失败，将自动重试");
       });
@@ -522,10 +527,10 @@
   }
   function pushDay(key) {
     var now = new Date().toISOString();
-    fetch(SUPA_URL + "/rest/v1/plans?on_conflict=plan_date", {
+    fetch(SUPA_URL + "/rest/v1/rpc/push_plan", {
       method: "POST",
-      headers: Object.assign(authHeaders(), { "Prefer": "resolution=merge-duplicates,return=minimal" }),
-      body: JSON.stringify({ plan_date: key, tasks: allData[key] || [], secret: SECRET, updated_at: now })
+      headers: authHeaders(),
+      body: JSON.stringify({ p_pwd: SECRET, p_date: key, p_tasks: allData[key] || [] })
     }).then(function (res) {
       if (res.status === 401 || res.status === 403) { showLogin("密码错误或权限不足，请重新输入"); throw new Error("denied"); }
       if (!res.ok) throw new Error("HTTP " + res.status);
